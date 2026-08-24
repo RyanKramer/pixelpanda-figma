@@ -1,0 +1,13 @@
+{
+  "name": "PixelPanda — AI Image Tools",
+  "id": "0000000000000000000",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["https://pixelpanda.ai", "https://pub-e2e1d4aa3c0646be8d9dbad2bfd83bc6.r2.dev"],
+    "reasoning": "Sends the selected image to the PixelPanda API for processing and downloads the result."
+  }
+}

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8">
+<style>
+  body { font: 11px/1.5 Inter, -apple-system, sans-serif; margin: 0; padding: 12px;
+         color: var(--figma-color-text); background: var(--figma-color-bg); }
+  h2 { font-size: 12px; margin: 0 0 8px; }
+  input { width: 100%; box-sizing: border-box; padding: 6px 8px; font-family: monospace; font-size: 10px;
+          border: 1px solid var(--figma-color-border); border-radius: 4px;
+          background: var(--figma-color-bg-secondary); color: var(--figma-color-text); }
+  button { width: 100%; padding: 7px; margin-top: 6px; border: 0; border-radius: 5px; cursor: pointer;
+           background: var(--figma-color-bg-brand, #10b981); color: #fff; font-weight: 600; font-size: 11px; }
+  button.secondary { background: var(--figma-color-bg-secondary); color: var(--figma-color-text);
+                     border: 1px solid var(--figma-color-border); }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { min-height: 16px; margin-top: 8px; }
+  #status.ok { color: #10b981; } #status.err { color: #ef4444; }
+  .sel { opacity: .7; margin: 6px 0; min-height: 14px; }
+  hr { border: 0; border-top: 1px solid var(--figma-color-border); margin: 10px 0; }
+  a { color: #10b981; }
+</style>
+</head>
+<body>
+  <h2>PixelPanda</h2>
+  <input id="key" type="password" placeholder="pk_live_… API key">
+  <button id="save" class="secondary">Save & check key</button>
+  <div id="status"></div>
+  <hr>
+  <div class="sel" id="sel">Select one layer…</div>
+  <button data-op="remove_background">Remove background (1 cr)</button>
+  <button data-op="upscale">AI upscale 4x (1 cr)</button>
+  <button data-op="enhance">AI enhance (1 cr)</button>
+  <button data-op="remove_text">Remove text/watermark (1 cr)</button>
+  <div class="sel"><a href="https://pixelpanda.ai/profile" target="_blank">Get a key</a> · <a href="https://pixelpanda.ai/pricing" target="_blank">Buy credits</a></div>
+<script>
+const API = 'https://pixelpanda.ai/api/v2';
+const OPS = {
+  remove_background: { path: '/remove-background', body: {}, label: 'Background removed' },
+  upscale: { path: '/upscale', body: { scale: 4, quality: 'balanced' }, label: 'Upscaled 4x' },
+  enhance: { path: '/enhance', body: {}, label: 'Enhanced' },
+  remove_text: { path: '/remove-text', body: {}, label: 'Text removed' }
+};
+const $ = (id) => document.getElementById(id);
+const post = (m) => parent.postMessage({ pluginMessage: m }, '*');
+let busy = false;
+
+function setStatus(cls, text) { $('status').className = cls; $('status').textContent = text; }
+function setBusy(b) { busy = b; document.querySelectorAll('button[data-op]').forEach(x => x.disabled = b); }
+
+async function checkKey(key, save) {
+  setStatus('', 'Checking…');
+  try {
+    const r = await fetch(API + '/account', { headers: { Authorization: 'Bearer ' + key } });
+    if (!r.ok) { setStatus('err', '✗ Invalid key'); return false; }
+    const d = await r.json();
+    if (save) post({ type: 'save-key', key });
+    setStatus('ok', '✓ ' + d.email + ' — ' + d.credits + ' credits');
+    return true;
+  } catch { setStatus('err', '✗ Network error'); return false; }
+}
+
+$('save').onclick = () => { const k = $('key').value.trim(); if (k) checkKey(k, true); };
+document.querySelectorAll('button[data-op]').forEach(btn => {
+  btn.onclick = () => { if (!busy) post({ type: 'export-selection', op: btn.dataset.op }); };
+});
+
+function b64(bytes) {
+  let bin = ''; const u8 = new Uint8Array(bytes);
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+onmessage = async (e) => {
+  const m = e.data.pluginMessage; if (!m) return;
+  if (m.type === 'key') { if (m.key) { $('key').value = m.key; checkKey(m.key, false); } }
+  else if (m.type === 'selection') { $('sel').textContent = m.info.ok ? 'Selected: ' + m.info.name : m.info.reason; }
+  else if (m.type === 'error') { setBusy(false); setStatus('err', m.message); }
+  else if (m.type === 'done') { setBusy(false); }
+  else if (m.type === 'export') {
+    const key = $('key').value.trim();
+    if (!key) { setStatus('err', 'Add your API key first.'); return; }
+    const op = OPS[m.op]; setBusy(true); setStatus('', 'Processing…');
+    try {
+      const r = await fetch(API + op.path, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ image_base64: b64(m.bytes) }, op.body))
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setBusy(false);
+        setStatus('err', r.status === 402 ? 'Not enough credits — pixelpanda.ai/pricing'
+          : r.status === 401 ? 'Invalid API key' : 'API error ' + r.status);
+        return;
+      }
+      const img = await fetch(d.result_url);
+      const buf = await img.arrayBuffer();
+      setStatus('ok', op.label + ' ✓');
+      post({ type: 'place-result', bytes: Array.from(new Uint8Array(buf)), name: m.name, label: op.label, credits: d.credits_remaining });
+    } catch (err) { setBusy(false); setStatus('err', 'Failed: ' + err.message); }
+  }
+};
+
+post({ type: 'get-key' });
+post({ type: 'check-selection' });
+</script>
+</body>
+</html>
