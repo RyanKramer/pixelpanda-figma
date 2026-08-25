@@ -93,11 +93,9 @@ onmessage = async (e) => {
           : r.status === 401 ? 'Invalid API key' : 'API error ' + r.status);
         return;
       }
-      const img = await fetch(d.result_url);
-      const buf = await img.arrayBuffer();
       setStatus('ok', op.label + ' ✓');
-      post({ type: 'place-result', bytes: Array.from(new Uint8Array(buf)), name: m.name, label: op.label, credits: d.credits_remaining });
-    } catch (err) { setBusy(false); setStatus('err', 'Failed: ' + err.message); }
+      post({ type: 'place-result', url: d.result_url, name: m.name, label: op.label, credits: d.credits_remaining });
+    } catch (err) { setBusy(false); setStatus('err', 'API request failed: ' + err.message); }
   }
 };
 

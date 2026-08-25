@@ -32,7 +32,7 @@ figma.ui.onmessage = async (msg) => {
     }
   } else if (msg.type === 'place-result') {
     try {
-      const image = figma.createImage(new Uint8Array(msg.bytes));
+      const image = await figma.createImageAsync(msg.url);
       const size = await image.getSizeAsync();
       const src = figma.currentPage.selection[0];
       const rect = figma.createRectangle();
@@ -49,7 +49,7 @@ figma.ui.onmessage = async (msg) => {
       figma.notify('PixelPanda: ' + msg.label + ' ✓' + (msg.credits != null ? ' (credits left: ' + msg.credits + ')' : ''));
       figma.ui.postMessage({ type: 'done' });
     } catch (e) {
-      figma.ui.postMessage({ type: 'error', message: 'Placing result failed: ' + e.message });
+      figma.ui.postMessage({ type: 'error', message: 'Placing result failed: ' + (e && e.message ? e.message : e) });
     }
   } else if (msg.type === 'notify') {
     figma.notify(msg.message, { error: !!msg.error });
